@@ -75,3 +75,25 @@ class Engine:
 
         elif isinstance(event, SaveRegionEvent):
             yield from self._save_region(event)
+
+    def _quit(self):
+        if self._connection:
+            self._connection.close()
+            self._connection = None
+        yield EndApplicationEvent()
+
+    def _open_database(self, event):
+        try:
+            path = event.path()
+            self._connection = sqlite3.connect(path)
+            self._connection.execute("PRAGMA foreign_key = ON;")\
+            yield DatabaseOpenedEvent(path)
+
+        except Exception as e:
+            yield DatabaseOpenFailedEvent(f"Failed to open database due to error {str(e)}")
+
+    def _close_database(self):
+        if self._connection:
+            self._connection.close()
+            self._connection = None
+        yield DatabaseClosedEvent()
