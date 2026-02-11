@@ -300,3 +300,135 @@ class Engine:
 
             except Exception as e:
                 yield SaveCountryFailedEvent(f"Failed to update country due to {str(e)}")
+
+        def _search_region(self, event):
+            region_code = event.region_code()
+            local_code = event.local_code()
+            name = event.name()
+
+            query = ("SELECT region_id, region_code, local_code, name, continent_id, "
+                     "country_id, wikipedia_link, keywords FROM region WHERE TRUE")
+            params = []
+
+            if region_code:
+                query += " AND region_code = ?"
+                params.append(region_code)
+
+            if local_code:
+                query += " AND local_code = ?"
+                params.append(local_code)
+
+            if name:
+                query += " AND name = ?"
+                params.append(name)
+
+            cursor = self._connection.execute(query, params)
+
+            for row in cursor:
+                region = Region(region_id = row[0],
+                                region_code = row[1],
+                                local_code = row[2],
+                                name = row[3],
+                                continent_id = row[4],
+                                country_id = row[5],
+                                wikipedia_link = row[6],
+                                keywords = row[7]
+                                )
+                yield RegionSearchResultEvent(region)
+
+        def _load_region(self, event):
+            region_id = event.region_id()
+
+            query = ("SELECT region_id, region_code, local_code, name, continent_id, "
+                     "country_id, wikipedia_link, keywords FROM region WHERE region_id = ?")
+            cursor = self._connection.execute(query, (region_id,))
+
+            row = None
+            for r in cursor:
+                row = r
+                break
+
+            if row:
+                region = Region(region_id = row[0],
+                                region_code = row[1],
+                                local_code = row[2],
+                                name = row[3],
+                                continent_id = row[4],
+                                country_id = row[5],
+                                wikipedia_link = row[6],
+                                keywords = row[7]
+                                )
+                yield RegionLoadedEvent(region)
+
+        def _save_new_region(self, event):
+            try:
+                region = event.region()
+
+                wikipedia_link = region.wikipedia_link if region.wikipedia_link else None
+                keywords = region.keywords if region.keywords else None
+
+                query = ("INSERT INTO region (region_code, local_code, name, "
+                         "continent_id, country_id, wikipedia_link, keywords) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)")
+                self._connection.execute(query, (region.region_code, region.local_code,
+                                                 region.name, region.continent_id,
+                                                 region.country_id,
+                                                 wikipedia_link, keywords))
+
+                self._connection.commit()
+
+                cursor = self._connection.execute("SELECT MAX(region_id) FROM region")
+
+                new_id = None
+                for r in cursor:
+                    new_id = r[0]
+                    break
+
+                cursor = self._connection.execute("SELECT region_id, region_code, local_code, "
+                                                  "name, continent_id, country_id, wikipedia_link, keywords FROM region "
+                                                  "WHERE region_id = ?", (new_id,))
+
+                row = None
+                for r in cursor:
+                    row = r
+                    break
+
+                if row:
+                    saved_region = Region(region_id = row[0],
+                                          region_code = row[1],
+                                          local_code = row[2],
+                                          name = row[3],
+                                          continent_id = row[4],
+                                          country_id = row[5],
+                                          wikipedia_link = row[6],
+                                          keywords = row[7]
+                                          )
+                    yield RegionSavedEvent(saved_region)
+
+                else:
+                    yield SaveRegionFailedEvent("Failed to access saved region")
+
+            except Exception as e:
+                yield SaveRegionFailedEvent(f"Failed to save region due to {str(e)}")
+
+        def _save_region(self, event):
+            try:
+                region = event.region()
+                keywords = region.keywords if region.keywords else None
+                wikipedia_link = region.wikipedia_link if region.wikipedia_link else None
+
+                query = ("UPDATE region SET region_code = ?, local_code = ?, name = ?, "
+                         "continent_id = ?, country_id = ?, wikipedia_link = ?,"
+                         " keywords = ? WHERE region_id = ?")
+
+                self._connection.execute(query, (region.region_code, region.local_code,
+                                                 region.name, region.continent_id,
+                                                 region.country_id,
+                                                 wikipedia_link, keywords, region.region_id))
+
+                self._connection.commit()
+
+                yield RegionSavedEvent(region)
+
+            except Exception as e:
+                yield SaveRegionFailedEvent(f"Failed to update region due to {str(e)}")
