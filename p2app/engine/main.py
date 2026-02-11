@@ -8,6 +8,8 @@
 # This is the outermost layer of the part of the program that you'll need to build,
 # which means that YOU WILL DEFINITELY NEED TO MAKE CHANGES TO THIS FILE.
 
+import sqlite3
+from p2app.events import *
 
 
 class Engine:
@@ -19,7 +21,7 @@ class Engine:
 
     def __init__(self):
         """Initializes the engine"""
-        pass
+        self._connection = None
 
 
     def process_event(self, event):
@@ -29,4 +31,47 @@ class Engine:
         # This is a way to write a generator function that always yields zero values.
         # You'll want to remove this and replace it with your own code, once you start
         # writing your engine, but this at least allows the program to run.
-        yield from ()
+        if isinstance(event, QuitInitiatedEvent):
+            yield from self._quit()
+
+        elif isinstance(event, OpenDatabaseEvent):
+            yield from self._open_database(event)
+
+        elif isinstance(event, CloseDatabaseEvent):
+            yield from self._close_database()
+
+        elif isinstance(event, StartContinentSearchEvent):
+            yield from self._search_continent(event)
+
+        elif isinstance(event, LoadContinentEvent):
+            yield from self._load_continent(event)
+
+        elif isinstance(event, SaveNewContinentEvent):
+            yield from self._save_new_continent(event)
+
+        elif isinstance(event, SaveContinentEvent):
+            yield from self._save_continent(event)
+
+        elif isinstance(event, StartCountrySearchEvent):
+            yield from self._country_search(event)
+
+        elif isinstance(event, LoadCountryEvent):
+            yield from self._load_country(event)
+
+        elif isinstance(event, SaveNewCountryEvent):
+            yield from self._save_new_country(event)
+
+        elif isinstance(event, SaveCountryEvent):
+            yield from self._save_country(event)
+
+        elif isinstance(event, StartRegionSearchEvent):
+            yield from self._search_region(event)
+
+        elif isinstance(event, LoadRegionEvent):
+            yield from self._load_region(event)
+
+        elif isinstance(event, SaveNewRegionEvent):
+            yield from self._save_new_region(event)
+
+        elif isinstance(event, SaveRegionEvent):
+            yield from self._save_region(event)
