@@ -97,3 +97,92 @@ class Engine:
             self._connection.close()
             self._connection = None
         yield DatabaseClosedEvent()
+
+    def _search_continent(self, event):
+        code = event._continent_code()
+        name = event.name()
+
+        query = "SELECT continent_id, continent_code, name FROM continent WHERE TRUE"
+        params = []
+
+        if code:
+            query += " AND continent_code = ?"
+            params.append(code)
+
+        if name:
+            query += " AND name = ?"
+
+        cursor = self._connection.execute(query, params)
+
+        for row in cursor:
+            continent = Continent(continent_id = row[0],
+                                  continent_code = row[1],
+                                  name = row[2])
+            yield ContinentSearchResultEvent(continent)
+
+    def _load_continent(self, event):
+        continent_id = event.continent_id()
+        query = "SELECT continent_id, continent_code, name FROM continent WHERE continent_id = ?"
+        cursor = self._connection.execute(query, (continent_id))
+
+        row = None
+        for r in cursor:
+            row = r
+            break
+
+        if row:
+            continent = Continent(continent_id = row[0],
+                                  continent_code = row[1],
+                                  name = row[2])
+            yield ContinentLoadedEvent(continent)
+
+    def _save_new_continent(self, event):
+        try:
+            continent = event.continent()
+
+            query = "INSERT INTO continent (continent_code, name) VALUES (?, ?)"
+            self._connection.execute(query, (continent.continent_code, continent.name))
+
+            self._connection.commit()
+
+            cursor = self._connection.execute("SELECT MAX(continent_id) FROM continent")
+
+            new_id = None
+            for r in cursor:
+                new_id = r[0]
+                break
+
+            cursor = self._connection.execute(
+                "SELECT continent_id, continent_code, name FROM continent "
+                "WHERE continent_id = ?", (new_id,))
+
+            row = None
+            for r in cursor:
+                row = r
+                break
+
+            if row:
+                save_continent = Continent(continent_id = row[0],
+                                           continent_code = row[1],
+                                           name = row[2])
+                yield ContinentLoadedEvent(save_continent)
+
+            else:
+                yield SaveContinentFailedEvent("Failed to access saved continent")
+
+        except Exception as e:
+            yield SaveContinentFailedEvent(f"Failed to save continent due to {str(e)}")
+
+        def _save_continent(self, event):
+            try:
+                continent = event.continent()
+                self._connection.execute("UPDATE continent SET continent_code = ? , name = ? "
+                                         "WHERE continent_id = ?",
+                                         (continent.continent_code, continent.name,
+                                          continent.continent_id))
+                self._connection.commit()
+
+                yield ContinentSavedEvent(continent)
+
+            except Exception as e:
+                yield SaveContinentFailedEvent(f"Failed to update continent dur to {str(e)}")
