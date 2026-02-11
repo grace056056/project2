@@ -186,3 +186,117 @@ class Engine:
 
             except Exception as e:
                 yield SaveContinentFailedEvent(f"Failed to update continent dur to {str(e)}")
+
+        def _country_search(self, event):
+            code = event.country_code()
+            name = event.name()
+
+            query = ("SELECT country_id, country_code, name, continent_id, "
+                     "wikipedia_link, keywords FROM country WHERE TRUE")
+            params = []
+
+            if code:
+                query += " AND country_code = ?"
+                params.append(code)
+
+            if name:
+                query += " AND name = ?"
+                params.append(name)
+
+            cursor = self._connection.execute(query, params)
+
+            for r in cursor:
+                country = Country(country_id = r[0],
+                                  country_code = r[1],
+                                  name = r[2],
+                                  continent_id = r[3],
+                                  wikipedia_link = r[4],
+                                  keywords = r[5])
+                yield CountrySearchResultEvent(country)
+
+        def _load_country(self, event):
+            country_id = event.country_id()
+
+            query = ("SELECT country_id, country_code, name, continent_id, "
+                     "wikipedia_link, keywords FROM country WHERE country_id = ?")
+            cursor = self._connection.execute(query, (country_id,))
+
+            row = None
+            for r in cursor:
+                row = r
+                break
+
+            if row:
+                country = Country(country_id = row[0],
+                                  country_code = row[1],
+                                  name = row[2],
+                                  continent_id = row[3],
+                                  wikipedia_link = row[4],
+                                  keywords = row[5])
+                yield CountryLoadedEvent(country)
+
+        def _save_new_country(self, event):
+            try:
+                country = event.country()
+
+                keywords = country.keywords if country.keywords else None
+
+                query = (
+                    "INSERT INTO country (country_code, name, continent_id, wikipedia_link, keywords) "
+                    "VALUES (?, ?, ?, ?, ?)")
+                self._connection.execute(query,
+                                         (country.country_code, country.name, country.continent_id,
+                                          country.wikipedia_link, keywords))
+
+                self._connection.commit()
+
+                cursor = self._connection.execute("SELECT MAX(country_id) FROM country")
+
+                new_id = None
+                for r in cursor:
+                    new_id = r[0]
+                    break
+
+                cursor = self._connection.execute("SELECT country_id, country_code, name,"
+                                                  "continent_id, wikipedia_link, keywords FROM country "
+                                                  "WHERE country_id = ?", (new_id,))
+
+                row = None
+                for r in cursor:
+                    row = r
+                    break
+
+                if row:
+                    saved_country = Country(country_id = row[0],
+                                            country_code = row[1],
+                                            name = row[2],
+                                            continent_id = row[3],
+                                            wikipedia_link = row[4],
+                                            keywords = row[5])
+                    yield CountrySavedEvent(saved_country)
+
+                else:
+                    yield SaveCountryFailedEvent("Failed to access saved country")
+
+            except Exception as e:
+                yield SaveCountryFailedEvent(f"Failed to save country due to {str(e)}")
+
+        def _save_country(self, event):
+            try:
+                country = event.country()
+                keywords = country.keywords if country.keywords else None
+
+                query = (
+                    "UPDATE country SET country_code = ?, name = ?, continent_id = ?, wikipedia_link = ?,"
+                    " keywords = ? WHERE country_id = ?")
+
+                self._connection.execute(query, (country.country_code, country.name,
+                                                 country.continent_id, country.wikipedia_link,
+                                                 keywords, country.country_id))
+
+                self._connection.commit()
+
+                yield CountrySavedEvent(country)
+
+            except Exception as e:
+                yield SaveCountryFailedEvent(f"Failed to update country due to {str(e)}")
