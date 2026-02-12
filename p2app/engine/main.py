@@ -86,7 +86,7 @@ class Engine:
         try:
             path = event.path()
             self._connection = sqlite3.connect(path)
-            self._connection.execute("PRAGMA foreign_key = ON;")\
+            self._connection.execute("PRAGMA foreign_keys = ON;")
             yield DatabaseOpenedEvent(path)
 
         except Exception as e:
@@ -99,7 +99,7 @@ class Engine:
         yield DatabaseClosedEvent()
 
     def _search_continent(self, event):
-        code = event._continent_code()
+        code = event.continent_code()
         name = event.name()
 
         query = "SELECT continent_id, continent_code, name FROM continent WHERE TRUE"
@@ -111,6 +111,7 @@ class Engine:
 
         if name:
             query += " AND name = ?"
+            params.append(name)
 
         cursor = self._connection.execute(query, params)
 
@@ -123,7 +124,7 @@ class Engine:
     def _load_continent(self, event):
         continent_id = event.continent_id()
         query = "SELECT continent_id, continent_code, name FROM continent WHERE continent_id = ?"
-        cursor = self._connection.execute(query, (continent_id))
+        cursor = self._connection.execute(query, (continent_id,))
 
         row = None
         for r in cursor:
